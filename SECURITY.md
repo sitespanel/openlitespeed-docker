@@ -4,7 +4,7 @@
 
 | Image | Supported |
 |-------|-----------|
-| `8.4` (OpenLiteSpeed 1.9.4, LSPHP 8.4) | :white_check_mark: |
+| `8.4` (OpenLiteSpeed 1.9.5, LSPHP 8.4) | :white_check_mark: |
 
 Older digests stay in the registry for reproducibility but do not receive fixes. Pull the current tag.
 
