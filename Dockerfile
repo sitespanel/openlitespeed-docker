@@ -28,6 +28,8 @@ RUN set -eu; \
     # apt and libapt-pkg7.0 are upgraded to Ubuntu's security release (3.2.1ubuntu0.1; high CVEs found by the image manifest's scan, 2026-11-08). Drop the line when
     # the base image carries them.
     apt-get install -y -qq --no-install-recommends --only-upgrade apt libapt-pkg7.0 >/dev/null; \
+    # Ubuntu security fixes released after the pinned base image (a fixable high CVE stops the image build: glibc, shadow-utils, 2026-12-22).
+    apt-get upgrade -y -qq >/dev/null; \
     apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg >/dev/null; \
     curl -fsS http://rpms.litespeedtech.com/debian/lst_repo.gpg -o /tmp/lst_repo.gpg; \
     gpg --show-keys --with-colons /tmp/lst_repo.gpg | awk -F: '/^fpr/{print $10; exit}' | grep -qx "$LITESPEED_KEY_FPR"; \
