@@ -65,6 +65,8 @@ RUN set -eu; \
     # The package hands its working directories to the group nogroup (also the group of "nobody", where the shipped default runs site code); they go to ols.
     gpasswd -d lsadm nogroup >/dev/null; usermod -aG ols lsadm; \
     chgrp -R ols /usr/local/lsws/logs /usr/local/lsws/admin/cgid /usr/local/lsws/admin/logs /usr/local/lsws/admin/tmp /usr/local/lsws/conf; \
+    # OpenLiteSpeed 1.9.6 no longer ships /usr/local/lsws/cgid (its package list was read 2026-12-22); the server and the panel agent expect the folder, so it is made here.
+    mkdir -p /usr/local/lsws/cgid; \
     chown -R ols:ols /usr/local/lsws/tmp /usr/local/lsws/cgid /usr/local/lsws/cachedata; \
     apt-get purge -y -qq curl gnupg >/dev/null; apt-get autoremove -y -qq >/dev/null; \
     rm -rf /var/lib/apt/lists/* /tmp/lst_repo.gpg /etc/apt/sources.list.d/litespeed.list /usr/share/keyrings/litespeed.gpg; \
