@@ -8,9 +8,29 @@
 #   server starts with whatever it could read, and says so only in this log).
 # - A change to a site's .htaccess is read only by a graceful restart, so one is made when a .htaccess under the web folder changes: looked for every
 #   ten seconds, at most one restart in thirty, so a site cannot keep the server restarting.
+# - The server caches the address of a proxied worker (an sp_route_ external application) in shared memory, which a graceful restart keeps: a worker
+#   that was recreated, or that started after the server, stays unreachable. When a worker's name resolves to another address, that cache is removed
+#   and the same restart is made. A name that stops resolving changes nothing, so a stopped or crashing worker cannot keep the server restarting.
 PIDFILE=/tmp/lshttpd/lshttpd.pid
 LOG=/usr/local/lsws/logs/error.log
 WEB=/var/www/html
+CONF=/usr/local/lsws/site/httpd_config.conf
+DNS_CACHE=/dev/shm/ols/adns_cache
+
+htaccess_sum() {
+    # Not following links, not going deep: WordPress and Laravel keep theirs at the top.
+    find -P "$WEB" -maxdepth 4 -name .htaccess -type f -printf '%p %T@ %s\n' 2>/dev/null | sort | md5sum
+}
+
+# "name address" for each proxied worker whose name resolves.
+route_addresses() {
+    sed -n '/^extProcessor sp_route_/,/^}/s/^ *address  *\([a-z0-9-]*\):[0-9]*$/\1/p' "$CONF" 2>/dev/null | while read -r host; do
+        address=$(getent ahostsv4 "$host") && echo "$host ${address%% *}"
+    done
+}
+
+# Read before the start, so a worker that appears while the server starts still counts as a change.
+routes=$(route_addresses)
 
 /usr/local/lsws/bin/lswsctrl start >/dev/null 2>&1
 pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -21,11 +41,6 @@ fi
 
 tail -n 0 -F "$LOG" 2>/dev/null &
 tailpid=$!
-
-htaccess_sum() {
-    # Not following links, not going deep: WordPress and Laravel keep theirs at the top.
-    find -P "$WEB" -maxdepth 4 -name .htaccess -type f -printf '%p %T@ %s\n' 2>/dev/null | sort | md5sum
-}
 
 trap 'kill -USR1 "$pid" 2>/dev/null' USR1
 trap 'kill -USR2 "$pid" 2>/dev/null; kill -TERM "$pid" 2>/dev/null; i=0; while kill -0 "$pid" 2>/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done; kill -KILL "$pid" 2>/dev/null; kill "$tailpid" 2>/dev/null; exit 0' TERM INT
@@ -42,8 +57,12 @@ while kill -0 "$pid" 2>/dev/null; do
     tick=$((tick+1))
     if [ $((tick % 10)) -eq 0 ]; then
         now=$(htaccess_sum)
-        if [ "$now" != "$sum" ] && [ $((tick - last)) -ge 30 -o $last -eq 0 ]; then
+        moved=$(route_addresses)
+        [ -n "$moved" ] || moved="$routes"
+        if [ "$now" != "$sum" -o "$moved" != "$routes" ] && [ $((tick - last)) -ge 30 -o $last -eq 0 ]; then
+            [ "$moved" = "$routes" ] || rm -f "$DNS_CACHE.shm" "$DNS_CACHE.lock"
             sum="$now"
+            routes="$moved"
             last=$tick
             kill -USR1 "$pid" 2>/dev/null
         fi
